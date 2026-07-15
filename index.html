@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Photo Setting Assistant</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --panel: rgba(20, 23, 28, 0.88);
+      --panel-strong: rgba(28, 32, 38, 0.96);
+      --line: rgba(255, 255, 255, 0.11);
+      --muted: #a7b0bd;
+      --text: #f3f6f8;
+      --amber: #f6b44b;
+      --cyan: #67d8e8;
+      --green: #78d38b;
+      --red: #ff7c76;
+      --body-bg: #080a0d;
+      --soft-bg: rgba(255, 255, 255, 0.045);
+      --button-ink: #101216;
+    }
+
+    [data-theme="light"] {
+      color-scheme: light;
+      --panel: rgba(255, 255, 255, 0.9);
+      --panel-strong: rgba(248, 250, 252, 0.96);
+      --line: rgba(15, 23, 42, 0.13);
+      --muted: #53606e;
+      --text: #141821;
+      --body-bg: #f4f0e8;
+      --soft-bg: rgba(15, 23, 42, 0.045);
+      --button-ink: #101216;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background:
+        linear-gradient(115deg, rgba(246, 180, 75, 0.08), transparent 28%),
+        radial-gradient(circle at 85% 14%, rgba(103, 216, 232, 0.09), transparent 24%),
+        linear-gradient(180deg, var(--body-bg) 0%, #101216 46%, var(--body-bg) 100%);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      letter-spacing: 0;
+    }
+
+    [data-theme="light"] body {
+      background:
+        linear-gradient(115deg, rgba(230, 111, 69, 0.12), transparent 30%),
+        radial-gradient(circle at 85% 14%, rgba(22, 163, 184, 0.13), transparent 24%),
+        linear-gradient(180deg, #f7f3ec 0%, #e9edf0 48%, #f7f3ec 100%);
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.18;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(to bottom, black, transparent 92%);
+    }
+
+    .camera-shell {
+      border: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.018));
+      box-shadow: 0 22px 70px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+    }
+
+    .panel-strong {
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+    }
+
+    .assistant-shell {
+      position: relative;
+    }
+
+    .dashboard-hero {
+      overflow: hidden;
+      position: relative;
+    }
+
+    .dashboard-hero::after {
+      content: "";
+      position: absolute;
+      inset: auto 1.5rem 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(246, 180, 75, 0.52), rgba(103, 216, 232, 0.35), transparent);
+    }
+
+    .dashboard-layout {
+      align-items: start;
+    }
+
+    .control-station {
+      box-shadow: 0 18px 55px rgba(0, 0, 0, 0.22);
+    }
+
+    .results-station {
+      min-width: 0;
+    }
+
+    .top-metrics {
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    @media (min-width: 1024px) {
+      .dashboard-layout {
+        grid-template-columns: minmax(0, 1fr) 390px;
+      }
+
+      .control-station {
+        order: 2;
+        position: sticky;
+        top: 1rem;
+        max-height: calc(100vh - 2rem);
+        overflow: auto;
+      }
+
+      .results-station {
+        order: 1;
+      }
+
+      .results-station #resultsGrid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .results-station #resultsGrid .result-card:last-child {
+        grid-column: span 3;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .top-metrics {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .control-card,
+    .result-card,
+    .weather-card {
+      border: 1px solid var(--line);
+      background: var(--soft-bg);
+      transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+    }
+
+    .control-card:hover,
+    .result-card:hover,
+    .weather-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(246, 180, 75, 0.42);
+      background: rgba(255, 255, 255, 0.065);
+    }
+
+    .choice {
+      align-items: center;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.045);
+      color: #dfe5ea;
+      display: inline-flex;
+      justify-content: center;
+      min-height: 2.5rem;
+      text-align: center;
+      transition: transform 150ms ease, border-color 150ms ease, background 150ms ease, color 150ms ease;
+      width: 100%;
+    }
+
+    [data-theme="light"] .choice {
+      background: rgba(15, 23, 42, 0.035);
+      color: #26313f;
+    }
+
+    [data-theme="light"] .choice[aria-pressed="true"] {
+      color: #111827;
+      background: rgba(246, 180, 75, 0.24);
+    }
+
+    .choice:hover {
+      transform: translateY(-1px);
+      border-color: rgba(103, 216, 232, 0.38);
+    }
+
+    .choice[aria-pressed="true"] {
+      border-color: rgba(246, 180, 75, 0.78);
+      background: rgba(246, 180, 75, 0.16);
+      color: white;
+      box-shadow: inset 0 0 0 1px rgba(246, 180, 75, 0.18);
+    }
+
+    .mode-button {
+      border: 1px solid transparent;
+      color: var(--muted);
+      transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+    }
+
+    .mode-button[aria-pressed="true"] {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.13);
+      color: white;
+    }
+
+    .primary-button {
+      background: linear-gradient(135deg, #f6b44b, #e66f45);
+      color: var(--button-ink);
+      box-shadow: 0 12px 26px rgba(230, 111, 69, 0.22);
+      transition: transform 150ms ease, filter 150ms ease;
+    }
+
+    .primary-button:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+    }
+
+    .secondary-button {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #eef3f7;
+      transition: transform 150ms ease, background 150ms ease, border-color 150ms ease;
+    }
+
+    .icon {
+      width: 1rem;
+      height: 1rem;
+      flex: 0 0 auto;
+      stroke-width: 2;
+    }
+
+    .status-step {
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--muted);
+    }
+
+    .status-step[data-state="active"] {
+      border-color: rgba(103, 216, 232, 0.45);
+      color: var(--text);
+      background: rgba(103, 216, 232, 0.1);
+    }
+
+    .status-step[data-state="done"] {
+      border-color: rgba(120, 211, 139, 0.42);
+      color: var(--text);
+      background: rgba(120, 211, 139, 0.1);
+    }
+
+    .toast {
+      transform: translate(-50%, 18px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .explain-text {
+      color: var(--muted);
+    }
+
+    .chat-window {
+      max-height: 360px;
+      overflow: auto;
+      scroll-behavior: smooth;
+    }
+
+    .chat-bubble {
+      border: 1px solid var(--line);
+      max-width: 88%;
+    }
+
+    .chat-bubble.user {
+      margin-left: auto;
+      background: rgba(246, 180, 75, 0.14);
+      border-color: rgba(246, 180, 75, 0.36);
+    }
+
+    .chat-bubble.assistant {
+      margin-right: auto;
+      background: rgba(103, 216, 232, 0.09);
+      border-color: rgba(103, 216, 232, 0.28);
+    }
+
+    .chat-input {
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.055);
+      color: var(--text);
+    }
+
+    .chat-input::placeholder {
+      color: var(--muted);
+    }
+
+    [data-theme="light"] .text-white,
+    [data-theme="light"] .text-slate-200,
+    [data-theme="light"] .text-slate-300,
+    [data-theme="light"] .text-slate-400,
+    [data-theme="light"] .text-slate-500,
+    [data-theme="light"] .text-cyan-200,
+    [data-theme="light"] .text-amber-100,
+    [data-theme="light"] .text-amber-200,
+    [data-theme="light"] .text-green-200,
+    [data-theme="light"] .text-red-200 {
+      color: var(--text) !important;
+    }
+
+    [data-theme="light"] .secondary-button,
+    [data-theme="light"] .panel,
+    [data-theme="light"] .panel-strong,
+    [data-theme="light"] .camera-shell {
+      color: var(--text);
+    }
+
+    [data-theme="light"] .bg-black\/20 {
+      background-color: rgba(255, 255, 255, 0.48) !important;
+    }
+
+    .secondary-button:hover {
+      transform: translateY(-1px);
+      border-color: rgba(103, 216, 232, 0.38);
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    .lens-ring {
+      width: min(37vw, 178px);
+      aspect-ratio: 1;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background:
+        radial-gradient(circle at 48% 45%, rgba(103, 216, 232, 0.22), transparent 13%),
+        radial-gradient(circle at 50% 50%, #0b0d12 0 31%, rgba(34, 40, 48, 0.9) 32% 46%, rgba(9, 11, 14, 0.95) 47% 64%, rgba(255, 255, 255, 0.07) 65% 67%, rgba(18, 21, 26, 0.98) 68% 100%);
+      box-shadow: inset 0 0 32px rgba(0, 0, 0, 0.62), 0 16px 44px rgba(0, 0, 0, 0.38);
+    }
+
+    .meter-bar {
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .meter-bar > span {
+      display: block;
+      height: 100%;
+      width: 50%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--green), var(--amber), var(--red));
+    }
+
+    .hidden-mode {
+      display: none;
+    }
+
+    .focus-outline:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+    }
+
+    .intro-page {
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      align-items: center;
+      padding: 1.25rem;
+    }
+
+    .intro-visual {
+      position: relative;
+      min-height: 360px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(135deg, rgba(246, 180, 75, 0.2), transparent 35%),
+        radial-gradient(circle at 64% 38%, rgba(103, 216, 232, 0.2), transparent 18%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.28), 0 24px 70px rgba(0, 0, 0, 0.36);
+    }
+
+    .intro-viewfinder {
+      position: absolute;
+      inset: 2rem;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 0.5rem;
+    }
+
+    .intro-viewfinder::before,
+    .intro-viewfinder::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .intro-viewfinder::before {
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+    }
+
+    .intro-viewfinder::after {
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1px;
+    }
+
+    .intro-stat {
+      border: 1px solid var(--line);
+      background: rgba(0, 0, 0, 0.24);
+      backdrop-filter: blur(14px);
+    }
+
+    [data-theme="light"] .intro-stat {
+      background: rgba(255, 255, 255, 0.52);
+    }
+  </style>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <section id="introPage" class="intro-page">
+    <div class="mx-auto grid w-full max-w-7xl gap-6 lg:grid-cols-[1fr_0.85fr] lg:items-center">
+      <div class="camera-shell rounded-lg p-5 sm:p-8 lg:p-10">
+        <div class="mb-5 flex flex-wrap items-center gap-3">
+          <span class="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">Interactive prototype</span>
+          <span class="rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1 text-xs font-medium text-amber-100">Photography dashboard</span>
+        </div>
+        <h1 class="max-w-4xl text-4xl font-semibold leading-tight text-white sm:text-6xl lg:text-7xl">Photo Setting Assistant</h1>
+        <p class="mt-5 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
+          A beginner-friendly camera settings guide that turns shooting conditions and live weather into practical starting points for ISO, shutter speed, aperture, focus, and exposure.
+        </p>
+        <div class="mt-7 flex flex-col gap-3 sm:flex-row">
+          <button id="startAssistantButton" class="primary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 text-sm font-bold" type="button">
+            <i data-lucide="camera" class="icon"></i>
+            Start Assistant
+          </button>
+          <button id="introWeatherButton" class="secondary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 text-sm font-semibold" type="button">
+            <i data-lucide="cloud-sun" class="icon"></i>
+            Try Weather Mode
+          </button>
+        </div>
+        <div class="mt-8 grid gap-3 sm:grid-cols-3">
+          <div class="control-card rounded-lg p-4">
+            <div class="mb-1 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="sliders-horizontal" class="icon text-cyan-200"></i>Manual Input</div>
+            <p class="text-sm leading-6 text-slate-400">Choose activity, lighting, movement, and creative goal.</p>
+          </div>
+          <div class="control-card rounded-lg p-4">
+            <div class="mb-1 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="map-pin" class="icon text-amber-200"></i>Live Weather</div>
+            <p class="text-sm leading-6 text-slate-400">Use location and Open-Meteo data to estimate outdoor light.</p>
+          </div>
+          <div class="control-card rounded-lg p-4">
+            <div class="mb-1 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="book-open-check" class="icon text-green-200"></i>Beginner Help</div>
+            <p class="text-sm leading-6 text-slate-400">Learn why each setting is recommended.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="intro-visual rounded-lg p-5">
+        <div class="intro-viewfinder" aria-hidden="true"></div>
+        <div class="relative z-10 flex h-full min-h-[320px] flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="intro-stat rounded-lg px-3 py-2 text-xs font-semibold text-white">LIVE SETTINGS</span>
+            <span class="intro-stat rounded-lg px-3 py-2 text-xs font-semibold text-white">AF-C READY</span>
+          </div>
+          <div class="mx-auto flex flex-col items-center gap-5">
+            <div class="lens-ring" aria-hidden="true"></div>
+            <div class="grid w-full min-w-[260px] grid-cols-3 gap-2 text-center text-xs text-slate-300">
+              <div class="intro-stat rounded-lg p-3">
+                <div class="text-lg font-semibold text-white">ISO</div>
+                <div>Light</div>
+              </div>
+              <div class="intro-stat rounded-lg p-3">
+                <div class="text-lg font-semibold text-white">1/s</div>
+                <div>Motion</div>
+              </div>
+              <div class="intro-stat rounded-lg p-3">
+                <div class="text-lg font-semibold text-white">f/</div>
+                <div>Depth</div>
+              </div>
+            </div>
+          </div>
+          <div class="intro-stat rounded-lg p-4">
+            <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="triangle-alert" class="icon text-amber-200"></i>Smart warning</div>
+            <p class="text-sm leading-6 text-slate-300">Fast subjects need faster shutter speeds. Low light may need higher ISO.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main id="assistantApp" class="assistant-shell mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+    <section class="dashboard-hero camera-shell rounded-lg p-4 sm:p-5 lg:p-6">
+      <div class="grid gap-6 lg:grid-cols-[1fr_260px] lg:items-center">
+        <div>
+          <div class="mb-4 flex flex-wrap items-center gap-3">
+            <span class="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">Camera Setting Assistant</span>
+            <span class="rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1 text-xs font-medium text-amber-100">Beginner friendly</span>
+            <button id="themeToggle" class="secondary-button focus-outline inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold" type="button" aria-pressed="false">
+              <i data-lucide="sun" class="icon"></i>
+              Light Mode
+            </button>
+          </div>
+          <h1 class="max-w-3xl text-4xl font-semibold leading-tight text-white sm:text-5xl lg:text-6xl">Photo Setting Assistant</h1>
+          <p class="mt-4 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
+            Choose a shooting situation or bring in live weather. The assistant turns the scene into practical starting settings for ISO, shutter speed, aperture, autofocus, and more.
+          </p>
+        </div>
+        <div class="mx-auto flex flex-col items-center gap-4 lg:mx-0 lg:justify-self-end">
+          <div class="lens-ring" aria-hidden="true"></div>
+          <div class="top-metrics w-full text-center text-xs text-slate-400">
+            <div class="rounded-lg border border-white/10 bg-white/5 p-2">
+              <div class="text-white">ISO</div>
+              <div>Light</div>
+            </div>
+            <div class="rounded-lg border border-white/10 bg-white/5 p-2">
+              <div class="text-white">1/s</div>
+              <div>Motion</div>
+            </div>
+            <div class="rounded-lg border border-white/10 bg-white/5 p-2">
+              <div class="text-white">f/</div>
+              <div>Depth</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dashboard-layout grid gap-6">
+      <div class="control-station panel rounded-lg p-4 sm:p-5">
+        <div class="mb-5 flex rounded-lg border border-white/10 bg-black/20 p-1" role="tablist" aria-label="Input modes">
+          <button id="manualModeButton" class="mode-button focus-outline flex-1 rounded-lg px-3 py-2 text-sm font-semibold" type="button" aria-pressed="true">Manual Mode</button>
+          <button id="weatherModeButton" class="mode-button focus-outline flex-1 rounded-lg px-3 py-2 text-sm font-semibold" type="button" aria-pressed="false">Weather Mode</button>
+        </div>
+
+        <div class="control-card mb-5 rounded-lg p-4">
+          <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-200">
+            <i data-lucide="scan-eye" class="icon text-cyan-200"></i>
+            Live Scene Preview
+          </div>
+          <p id="liveScenePreview" class="text-sm leading-6 text-slate-300">Indoor volleyball under indoor LED lighting with fast movement.</p>
+        </div>
+
+        <div id="manualMode" class="mode-panel">
+          <div class="mb-5">
+            <h2 class="text-xl font-semibold text-white">Describe the shoot</h2>
+            <p class="mt-1 text-sm leading-6 text-slate-400">Pick the closest match. The assistant will favor practical, forgiving settings.</p>
+          </div>
+
+          <div class="space-y-4">
+            <div class="control-card rounded-lg p-4">
+              <label class="mb-3 block text-sm font-semibold text-slate-200">Activity</label>
+              <div class="grid grid-cols-2 gap-2" data-choice-group="activity">
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="volleyball" aria-pressed="true">Volleyball</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="football" aria-pressed="false">Football</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="portrait" aria-pressed="false">Portrait</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="street" aria-pressed="false">Street</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="concert" aria-pressed="false">Concert</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="product" aria-pressed="false">Product</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="basketball" aria-pressed="false">Basketball</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="dance" aria-pressed="false">Dance</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="landscape" aria-pressed="false">Landscape</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="wildlife" aria-pressed="false">Wildlife</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="food" aria-pressed="false">Food</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="night city" aria-pressed="false">Night city</button>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <div class="control-card rounded-lg p-4">
+                <label class="mb-3 block text-sm font-semibold text-slate-200">Location</label>
+                <div class="grid grid-cols-2 gap-2" data-choice-group="location">
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="indoor" aria-pressed="true">Indoor</button>
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="outdoor" aria-pressed="false">Outdoor</button>
+                </div>
+              </div>
+
+              <div class="control-card rounded-lg p-4">
+                <label class="mb-3 block text-sm font-semibold text-slate-200">Movement</label>
+                <div class="grid grid-cols-3 gap-2" data-choice-group="movement">
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="still" aria-pressed="false">Still</button>
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="slow" aria-pressed="false">Slow</button>
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="fast" aria-pressed="true">Fast</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-card rounded-lg p-4">
+              <label class="mb-3 block text-sm font-semibold text-slate-200">Lighting</label>
+              <div class="grid grid-cols-2 gap-2" data-choice-group="lighting">
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="bright sunlight" aria-pressed="false">Bright sunlight</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="cloudy" aria-pressed="false">Cloudy</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="low light" aria-pressed="false">Low light</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="mixed light" aria-pressed="false">Mixed light</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm sm:col-span-2" type="button" data-value="indoor LED" aria-pressed="true">Indoor LED</button>
+              </div>
+            </div>
+
+            <div class="control-card rounded-lg p-4">
+              <label class="mb-3 block text-sm font-semibold text-slate-200">Goal</label>
+              <div class="grid gap-2" data-choice-group="goal">
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="freeze action" aria-pressed="true">Freeze action</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="soft background" aria-pressed="false">Soft background</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="balanced exposure" aria-pressed="false">Balanced exposure</button>
+              </div>
+            </div>
+
+            <div class="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <button id="manualGenerate" class="primary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-bold" type="button">
+                <i data-lucide="aperture" class="icon"></i>
+                Generate Camera Settings
+              </button>
+              <button id="manualReset" class="secondary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold" type="button">
+                <i data-lucide="rotate-ccw" class="icon"></i>
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="weatherMode" class="mode-panel hidden-mode">
+          <div class="mb-5">
+            <h2 class="text-xl font-semibold text-white">Use current weather</h2>
+            <p class="mt-1 text-sm leading-6 text-slate-400">Your location stays in the browser. It is only used to ask Open-Meteo for current outdoor conditions.</p>
+          </div>
+
+          <div class="space-y-4">
+            <div class="control-card rounded-lg p-4">
+              <label class="mb-3 block text-sm font-semibold text-slate-200">Activity</label>
+              <div class="grid grid-cols-2 gap-2" data-choice-group="weatherActivity">
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="volleyball" aria-pressed="false">Volleyball</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="football" aria-pressed="true">Football</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="portrait" aria-pressed="false">Portrait</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="street" aria-pressed="false">Street</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="concert" aria-pressed="false">Concert</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="product" aria-pressed="false">Product</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="basketball" aria-pressed="false">Basketball</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="dance" aria-pressed="false">Dance</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="landscape" aria-pressed="false">Landscape</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="wildlife" aria-pressed="false">Wildlife</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="food" aria-pressed="false">Food</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="night city" aria-pressed="false">Night city</button>
+              </div>
+            </div>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <div class="control-card rounded-lg p-4">
+                <label class="mb-3 block text-sm font-semibold text-slate-200">Location</label>
+                <div class="grid grid-cols-2 gap-2" data-choice-group="weatherLocation">
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="outdoor" aria-pressed="true">Outdoor</button>
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="indoor" aria-pressed="false">Indoor</button>
+                </div>
+              </div>
+
+              <div class="control-card rounded-lg p-4">
+                <label class="mb-3 block text-sm font-semibold text-slate-200">Movement</label>
+                <div class="grid grid-cols-3 gap-2" data-choice-group="weatherMovement">
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="still" aria-pressed="false">Still</button>
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="slow" aria-pressed="false">Slow</button>
+                  <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="fast" aria-pressed="true">Fast</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-card rounded-lg p-4">
+              <label class="mb-3 block text-sm font-semibold text-slate-200">Goal</label>
+              <div class="grid gap-2" data-choice-group="weatherGoal">
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="freeze action" aria-pressed="true">Freeze action</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="soft background" aria-pressed="false">Soft background</button>
+                <button class="choice focus-outline rounded-lg px-3 py-2 text-sm" type="button" data-value="balanced exposure" aria-pressed="false">Balanced exposure</button>
+              </div>
+            </div>
+
+            <div class="grid gap-2 sm:grid-cols-[1fr_auto]">
+              <button id="weatherFetch" class="primary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-bold" type="button">
+                <i data-lucide="cloud-sun" class="icon"></i>
+                Use Current Weather
+              </button>
+              <button id="weatherReset" class="secondary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold" type="button">
+                <i data-lucide="rotate-ccw" class="icon"></i>
+                Reset
+              </button>
+            </div>
+            <button id="weatherGenerate" class="secondary-button focus-outline hidden w-full rounded-lg px-5 py-3 text-sm font-semibold" type="button">Refresh Recommendation</button>
+
+            <div id="weatherSteps" class="grid gap-2 sm:grid-cols-3">
+              <div class="status-step rounded-lg px-3 py-2 text-xs" data-step="permission">1. Location permission</div>
+              <div class="status-step rounded-lg px-3 py-2 text-xs" data-step="weather">2. Weather lookup</div>
+              <div class="status-step rounded-lg px-3 py-2 text-xs" data-step="recommend">3. Camera setup</div>
+            </div>
+
+            <div id="weatherStatus" class="rounded-lg border border-white/10 bg-black/20 p-3 text-sm leading-6 text-slate-300" role="status">
+              Weather data will appear here after location permission is granted.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="results-station space-y-6">
+        <section class="panel rounded-lg p-4 sm:p-5">
+          <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 class="text-xl font-semibold text-white">Recommendation Deck</h2>
+              <p id="sceneSummary" class="mt-1 text-sm leading-6 text-slate-400">Start with manual mode or weather mode to build a camera setup.</p>
+            </div>
+            <div class="flex flex-col gap-2 sm:items-end">
+              <div class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm">
+                <span class="text-slate-400">Exposure difficulty</span>
+                <span id="difficultyBadge" class="ml-2 font-semibold text-amber-200">Ready</span>
+              </div>
+              <button id="copySaveButton" class="secondary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold" type="button">
+                <i data-lucide="copy-check" class="icon"></i>
+                Copy / Save Recommendation
+              </button>
+            </div>
+          </div>
+
+          <div id="weatherMetrics" class="mb-5 hidden grid-cols-2 gap-3 sm:grid-cols-5"></div>
+          <div id="weatherWarnings" class="mb-5 hidden grid gap-3 sm:grid-cols-2"></div>
+
+          <div id="resultsGrid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="result-card rounded-lg p-4 sm:col-span-2 lg:col-span-3">
+              <p class="text-sm leading-6 text-slate-300">Choose your scene and generate a recommendation. Each result is a starting point, so check your test photo and adjust from there.</p>
+            </div>
+          </div>
+
+          <div class="mt-5">
+            <h3 class="mb-3 flex items-center gap-2 text-sm font-semibold uppercase text-slate-400">
+              <i data-lucide="triangle-alert" class="icon text-amber-200"></i>
+              Common Mistake Warnings
+            </h3>
+            <div id="mistakeWarnings" class="grid gap-3 sm:grid-cols-2"></div>
+          </div>
+        </section>
+
+        <section class="panel rounded-lg p-5">
+          <h2 class="flex items-center gap-2 text-xl font-semibold text-white">
+            <i data-lucide="book-open-check" class="icon text-cyan-200"></i>
+            Beginner Quick Guide
+          </h2>
+          <div class="mt-4 grid gap-3 sm:grid-cols-3">
+            <div class="control-card rounded-lg p-4">
+              <div class="mb-1 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="sun-medium" class="icon text-amber-200"></i>ISO</div>
+              <p class="text-sm leading-6 text-slate-400">ISO controls brightness sensitivity. Higher ISO helps in dark scenes but can add grain or noise.</p>
+            </div>
+            <div class="control-card rounded-lg p-4">
+              <div class="mb-1 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="timer" class="icon text-cyan-200"></i>Shutter Speed</div>
+              <p class="text-sm leading-6 text-slate-400">Shutter speed controls motion. Faster speeds freeze action; slower speeds let in more light.</p>
+            </div>
+            <div class="control-card rounded-lg p-4">
+              <div class="mb-1 flex items-center gap-2 text-sm font-semibold text-white"><i data-lucide="circle-dot" class="icon text-green-200"></i>Aperture</div>
+              <p class="text-sm leading-6 text-slate-400">Aperture controls depth of field. Lower f-numbers blur the background; higher f-numbers keep more in focus.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel rounded-lg p-5">
+          <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 class="flex items-center gap-2 text-xl font-semibold text-white">
+                <i data-lucide="message-circle-question" class="icon text-cyan-200"></i>
+                AI Photography Chat
+              </h2>
+              <p class="mt-1 text-sm leading-6 text-slate-400">Ask quick questions about camera settings, lighting, focus, or beginner mistakes.</p>
+            </div>
+            <span class="rounded-full border border-cyan-300/25 bg-cyan-300/10 px-3 py-1 text-xs font-semibold text-cyan-200">Browser-based helper</span>
+          </div>
+
+          <div id="chatWindow" class="chat-window mb-4 space-y-3 rounded-lg border border-white/10 bg-black/20 p-3" aria-live="polite">
+            <div class="chat-bubble assistant rounded-lg p-3 text-sm leading-6 text-slate-200">
+              Hi, I can help with beginner photography questions. Try asking: “Why is my photo blurry?”, “What ISO should I use indoors?”, or “How do I blur the background?”
+            </div>
+          </div>
+
+          <div class="mb-3 flex flex-wrap gap-2">
+            <button class="secondary-button focus-outline rounded-lg px-3 py-2 text-xs font-semibold" type="button" data-chat-prompt="Why is my photo blurry?">Blurry photo?</button>
+            <button class="secondary-button focus-outline rounded-lg px-3 py-2 text-xs font-semibold" type="button" data-chat-prompt="How do I blur the background?">Blur background</button>
+            <button class="secondary-button focus-outline rounded-lg px-3 py-2 text-xs font-semibold" type="button" data-chat-prompt="What ISO should I use indoors?">Indoor ISO</button>
+            <button class="secondary-button focus-outline rounded-lg px-3 py-2 text-xs font-semibold" type="button" data-chat-prompt="How should I shoot sports?">Sports tips</button>
+          </div>
+
+          <form id="chatForm" class="grid gap-2 sm:grid-cols-[1fr_auto]">
+            <input id="chatInput" class="chat-input focus-outline rounded-lg px-4 py-3 text-sm" type="text" placeholder="Ask about ISO, shutter speed, aperture, lighting..." autocomplete="off" />
+            <button class="primary-button focus-outline inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-bold" type="submit">
+              <i data-lucide="send" class="icon"></i>
+              Send
+            </button>
+          </form>
+        </section>
+
+        <section class="panel-strong rounded-lg p-5">
+          <div class="grid gap-5 md:grid-cols-[1.25fr_0.75fr] md:items-center">
+            <div>
+              <h2 class="text-xl font-semibold text-white">About this prototype</h2>
+              <p class="mt-2 text-sm leading-7 text-slate-300">
+                This tool uses manual user input and live weather data to suggest starting camera settings. The settings are not absolute rules, but practical starting points for beginner photographers.
+              </p>
+            </div>
+            <div class="rounded-lg border border-white/10 bg-black/20 p-4">
+              <div class="mb-2 flex items-center justify-between text-sm">
+                <span class="text-slate-400">Beginner confidence</span>
+                <span class="font-semibold text-cyan-200">Guided</span>
+              </div>
+              <div class="meter-bar" aria-hidden="true"><span style="width: 74%"></span></div>
+              <p class="mt-3 text-xs leading-5 text-slate-500">Use the result as a first frame, then refine for your camera, lens, and creative taste.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast fixed bottom-5 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-lg border border-white/10 bg-slate-950/95 px-4 py-3 text-center text-sm font-semibold text-white shadow-2xl"></div>
+
+  <script>
+    const state = {
+      activeMode: "manual",
+      weather: null,
+      lastScene: null,
+      lastRecommendation: null,
+      theme: localStorage.getItem("photoAssistantTheme") || "dark"
+    };
+
+    const defaultSelections = {
+      activity: "volleyball",
+      location: "indoor",
+      lighting: "indoor LED",
+      movement: "fast",
+      goal: "freeze action",
+      weatherActivity: "football",
+      weatherLocation: "outdoor",
+      weatherMovement: "fast",
+      weatherGoal: "freeze action"
+    };
+
+    const lightingScores = {
+      "bright sunlight": 1,
+      cloudy: 2,
+      "indoor LED": 3,
+      "mixed light": 4,
+      "low light": 5
+    };
+
+    const sportActivities = new Set(["volleyball", "football", "basketball"]);
+    const actionActivities = new Set(["volleyball", "football", "basketball", "dance", "wildlife"]);
+    const tripodActivities = new Set(["product", "landscape", "night city"]);
+
+    const cardDefinitions = [
+      ["iso", "ISO", "sun-medium"],
+      ["shutter", "Shutter Speed", "timer"],
+      ["aperture", "Aperture", "aperture"],
+      ["whiteBalance", "White Balance", "palette"],
+      ["focusMode", "Focus Mode", "scan-eye"],
+      ["driveMode", "Drive Mode", "fast-forward"],
+      ["meteringMode", "Metering Mode", "gauge"],
+      ["fileFormat", "File Format", "file-image"],
+      ["difficulty", "Exposure Difficulty", "activity"],
+      ["watchOut", "Things to Watch Out For", "triangle-alert"]
+    ];
+
+    const $ = (selector) => document.querySelector(selector);
+    const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+
+    function selectedValue(groupName) {
+      const selected = document.querySelector(`[data-choice-group="${groupName}"] [aria-pressed="true"]`);
+      return selected ? selected.dataset.value : "";
+    }
+
+    function setupChoiceGroups() {
+      $$("[data-choice-group]").forEach((group) => {
+        group.addEventListener("click", (event) => {
+          const button = event.target.closest("button[data-value]");
+          if (!button) return;
+          group.querySelectorAll("button[data-value]").forEach((item) => item.setAttribute("aria-pressed", "false"));
+          button.setAttribute("aria-pressed", "true");
+          updateLivePreview();
+          if (state.activeMode === "weather" && state.weather) {
+            generateWeatherRecommendation();
+          }
+        });
+      });
+    }
+
+    function setMode(mode) {
+      if (state.activeMode === mode) return;
+      state.activeMode = mode;
+
+      $("#manualModeButton").setAttribute("aria-pressed", String(mode === "manual"));
+      $("#weatherModeButton").setAttribute("aria-pressed", String(mode === "weather"));
+      updateLivePreview();
+
+      const showPanel = mode === "manual" ? $("#manualMode") : $("#weatherMode");
+      const hidePanel = mode === "manual" ? $("#weatherMode") : $("#manualMode");
+
+      gsap.to(hidePanel, {
+        opacity: 0,
+        y: 10,
+        scale: 0.98,
+        duration: 0.18,
+        ease: "power2.out",
+        onComplete: () => {
+          hidePanel.classList.add("hidden-mode");
+          showPanel.classList.remove("hidden-mode");
+          gsap.fromTo(showPanel, { opacity: 0, y: 10, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.24, ease: "power2.out" });
+        }
+      });
+    }
+
+    function manualInput() {
+      return {
+        activity: selectedValue("activity"),
+        location: selectedValue("location"),
+        lighting: selectedValue("lighting"),
+        movement: selectedValue("movement"),
+        goal: selectedValue("goal"),
+        weather: null
+      };
+    }
+
+    function weatherInput() {
+      const lighting = state.weather ? state.weather.lighting : "cloudy";
+      return {
+        activity: selectedValue("weatherActivity"),
+        location: selectedValue("weatherLocation"),
+        lighting,
+        movement: selectedValue("weatherMovement"),
+        goal: selectedValue("weatherGoal"),
+        weather: state.weather
+      };
+    }
+
+    function currentScene() {
+      return state.activeMode === "manual" ? manualInput() : weatherInput();
+    }
+
+    function sceneSentence(scene) {
+      const weatherPart = scene.weather ? ` Weather estimates ${scene.lighting} from cloud cover and precipitation.` : "";
+      return `${capitalize(scene.activity)} setup: ${scene.location}, ${scene.lighting}, ${scene.movement} movement, goal: ${scene.goal}.${weatherPart}`;
+    }
+
+    function updateLivePreview() {
+      const scene = currentScene();
+      $("#liveScenePreview").textContent = `${capitalize(scene.location)} ${scene.activity} with ${scene.movement} movement, ${scene.lighting}, aiming for ${scene.goal}.`;
+      $("#sceneSummary").textContent = sceneSentence(scene);
+    }
+
+    function setGroupValue(groupName, value) {
+      const group = document.querySelector(`[data-choice-group="${groupName}"]`);
+      if (!group) return;
+      group.querySelectorAll("button[data-value]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.value === value));
+      });
+    }
+
+    function resetMode(mode = state.activeMode) {
+      if (mode === "manual") {
+        ["activity", "location", "lighting", "movement", "goal"].forEach((group) => setGroupValue(group, defaultSelections[group]));
+        generateManualRecommendation();
+      } else {
+        ["weatherActivity", "weatherLocation", "weatherMovement", "weatherGoal"].forEach((group) => setGroupValue(group, defaultSelections[group]));
+        state.weather = null;
+        $("#weatherMetrics").classList.add("hidden");
+        $("#weatherMetrics").classList.remove("grid");
+        $("#weatherWarnings").classList.add("hidden");
+        $("#weatherWarnings").classList.remove("grid");
+        $("#weatherGenerate").classList.add("hidden");
+        resetWeatherSteps();
+        showWeatherStatus("Weather data will appear here after location permission is granted.");
+        updateLivePreview();
+        const scene = weatherInput();
+        renderResults(scene, buildRecommendation(scene));
+      }
+      refreshIcons();
+    }
+
+    function estimateLightingFromWeather(current) {
+      const cloud = Number(current.cloud_cover ?? 0);
+      const precipitation = Number(current.precipitation ?? 0);
+
+      if (precipitation > 0.4 || cloud >= 86) return "low light";
+      if (cloud >= 58) return "cloudy";
+      if (cloud >= 28) return "mixed light";
+      return "bright sunlight";
+    }
+
+    function isoFor(scene) {
+      const score = lightingScores[scene.lighting] || 3;
+      let iso = 200;
+
+      if (score === 1) iso = 100;
+      if (score === 2) iso = 400;
+      if (score === 3) iso = 800;
+      if (score === 4) iso = 1600;
+      if (score === 5) iso = 3200;
+
+      if (scene.location === "indoor") iso *= 2;
+      if (scene.movement === "fast") iso *= 1.5;
+      if (scene.activity === "concert" || scene.activity === "night city") iso = Math.max(iso, 3200);
+      if (scene.activity === "dance") iso = Math.max(iso, scene.location === "indoor" ? 3200 : 800);
+      if (scene.activity === "wildlife") iso = Math.max(iso, scene.lighting === "bright sunlight" ? 400 : 800);
+      if (scene.activity === "product") iso = scene.location === "indoor" ? 200 : 100;
+      if (scene.activity === "landscape") iso = scene.location === "outdoor" && scene.lighting !== "low light" ? 100 : 400;
+      if (scene.activity === "food") iso = scene.location === "indoor" ? 400 : 200;
+      if (scene.activity === "portrait" && scene.lighting === "bright sunlight") iso = 100;
+
+      const rounded = [100, 200, 400, 800, 1600, 3200, 6400, 12800].find((value) => iso <= value) || 12800;
+      return `ISO ${rounded}`;
+    }
+
+    function shutterFor(scene) {
+      if (scene.activity === "product") return "1/60s to 1/125s on tripod";
+      if (scene.activity === "landscape") return "1/30s to 1/125s, tripod if slower";
+      if (scene.activity === "night city") return "1s to 10s on tripod";
+      if (actionActivities.has(scene.activity) || scene.goal === "freeze action") {
+        if (scene.movement === "fast") return "1/1000s to 1/2000s";
+        if (scene.movement === "slow") return "1/500s to 1/800s";
+        return "1/250s to 1/500s";
+      }
+      if (scene.activity === "concert") return "1/250s to 1/500s";
+      if (scene.activity === "food") return "1/125s to 1/250s";
+      if (scene.activity === "portrait") return scene.goal === "soft background" ? "1/160s to 1/250s" : "1/250s";
+      if (scene.movement === "fast") return "1/800s";
+      if (scene.movement === "slow") return "1/250s to 1/500s";
+      return "1/125s to 1/250s";
+    }
+
+    function apertureFor(scene) {
+      if (scene.activity === "product") return "f/8 to f/11";
+      if (scene.activity === "landscape") return "f/8 to f/11";
+      if (scene.activity === "night city") return "f/5.6 to f/8";
+      if (scene.activity === "food") return "f/2.8 to f/5.6";
+      if (scene.activity === "portrait" || scene.goal === "soft background") return "f/1.8 to f/2.8";
+      if (sportActivities.has(scene.activity)) return scene.location === "indoor" || scene.lighting === "low light" ? "f/2.8 to f/4" : "f/4 to f/5.6";
+      if (scene.activity === "wildlife") return "f/4 to f/6.3";
+      if (scene.activity === "dance") return scene.location === "indoor" ? "f/2.8 to f/4" : "f/4 to f/5.6";
+      if (scene.activity === "concert") return "f/1.8 to f/2.8";
+      if (scene.lighting === "low light" || scene.location === "indoor") return "f/2.8 to f/4";
+      return "f/4 to f/8";
+    }
+
+    function whiteBalanceFor(scene) {
+      if (scene.lighting === "cloudy") return "Cloudy or 6000K";
+      if (scene.lighting === "indoor LED" || scene.lighting === "mixed light") return "Auto WB or 4000K-5000K";
+      if (scene.lighting === "bright sunlight") return "Daylight or 5200K";
+      if (scene.lighting === "low light") return scene.activity === "concert" ? "Auto WB, shoot RAW" : "Auto WB or 3200K-4500K";
+      return "Auto WB";
+    }
+
+    function focusFor(scene) {
+      if (actionActivities.has(scene.activity) || scene.movement === "fast") return "AF-C / Continuous Autofocus";
+      if (tripodActivities.has(scene.activity) || scene.activity === "food") return "AF-S or Manual Focus";
+      if (scene.activity === "portrait") return "AF-S with Eye AF";
+      return scene.movement === "slow" ? "AF-C or AF-A" : "AF-S";
+    }
+
+    function driveFor(scene) {
+      if (actionActivities.has(scene.activity) || scene.movement === "fast") return "Continuous High";
+      if (tripodActivities.has(scene.activity)) return "Single Shot, 2s timer";
+      if (scene.activity === "food") return "Single Shot";
+      if (scene.activity === "portrait") return "Single or Low Burst";
+      return "Single Shot";
+    }
+
+    function meteringFor(scene) {
+      if (scene.activity === "concert" || scene.lighting === "mixed light") return "Highlight-weighted or Spot";
+      if (scene.activity === "portrait") return "Matrix / Evaluative with face priority";
+      if (tripodActivities.has(scene.activity) || scene.activity === "food") return "Matrix / Evaluative";
+      return "Matrix / Evaluative";
+    }
+
+    function difficultyFor(scene) {
+      let score = lightingScores[scene.lighting] || 3;
+      if (scene.movement === "fast") score += 1;
+      if (scene.location === "indoor") score += 1;
+      if (scene.activity === "concert") score += 2;
+      if (scene.activity === "night city") score += 2;
+      if (scene.activity === "wildlife") score += 1;
+      if (scene.activity === "product" || scene.activity === "landscape" || scene.activity === "food") score -= 1;
+
+      if (score >= 7) return { label: "High", width: 92, tone: "text-red-200" };
+      if (score >= 5) return { label: "Medium", width: 62, tone: "text-amber-200" };
+      return { label: "Low", width: 34, tone: "text-green-200" };
+    }
+
+    function watchOutFor(scene) {
+      const notes = [];
+      if (scene.activity === "product") notes.push("Use a tripod, keep ISO low, and check reflections on shiny surfaces.");
+      if (scene.activity === "landscape") notes.push("Use a tripod when light drops, keep the horizon straight, and avoid clipping bright skies.");
+      if (scene.activity === "night city") notes.push("Use a tripod, turn stabilization off if mounted, and watch bright signs or streetlights.");
+      if (scene.activity === "food") notes.push("Move the plate near soft window light and avoid mixing daylight with warm room lights.");
+      if (sportActivities.has(scene.activity)) notes.push("Track the subject early and leave space in the frame for movement.");
+      if (scene.activity === "dance") notes.push("Time shots at peak movement and use burst mode for jumps or spins.");
+      if (scene.activity === "wildlife") notes.push("Use continuous focus, keep shutter speed high, and leave room for sudden movement.");
+      if (scene.activity === "concert") notes.push("Protect highlights on faces and stage lights; RAW files help with color correction.");
+      if (scene.activity === "portrait") notes.push("Focus on the eye closest to the camera and watch for overexposed skin.");
+      if (scene.lighting === "mixed light" || scene.lighting === "indoor LED") notes.push("Mixed color can shift skin tones; Auto WB or RAW is safer.");
+      if (scene.lighting === "low light") notes.push("Expect noise at high ISO and take a short test burst.");
+      if (scene.weather && scene.weather.precipitation > 0) notes.push("Rain can reduce contrast and create bright reflections.");
+      if (scene.weather && scene.weather.windSpeed >= 24) notes.push("Wind can move hair, clothing, products, and lightweight tripods.");
+      if (!notes.length) notes.push("Check the histogram, review sharpness, and adjust one setting at a time.");
+      return notes.join(" ");
+    }
+
+    function explanationFor(key, scene) {
+      const explanations = {
+        iso: scene.activity === "product"
+          ? "Low ISO keeps product images clean and detailed."
+          : scene.activity === "landscape" || scene.activity === "food"
+            ? "Lower ISO keeps detail clean when the subject can stay still."
+            : scene.activity === "night city"
+              ? "Night scenes often need higher ISO unless the camera is locked on a tripod."
+          : "ISO is raised or lowered based on available light and how fast the shutter needs to be.",
+        shutter: scene.movement === "fast"
+          ? "Fast movement needs a quick shutter to avoid motion blur."
+          : "Slower subjects can use a calmer shutter speed and keep ISO lower.",
+        aperture: scene.activity === "portrait"
+          ? "A wide aperture helps blur the background and separate the person from the scene."
+          : scene.activity === "product"
+            ? "A smaller aperture keeps more of the product sharp from front to back."
+            : scene.activity === "landscape"
+              ? "A smaller aperture keeps the foreground and background sharper."
+              : scene.activity === "food"
+                ? "A medium-wide aperture keeps the dish sharp while still softening the background."
+            : "Aperture balances brightness with how much of the scene stays in focus.",
+        whiteBalance: "White balance keeps colors natural under sunlight, clouds, LEDs, or mixed light.",
+        focusMode: scene.movement === "fast" || actionActivities.has(scene.activity)
+          ? "Continuous focus keeps adjusting as the subject moves."
+          : "Single focus is easier when the subject is not moving quickly.",
+        driveMode: scene.movement === "fast"
+          ? "Burst shooting gives you more chances to catch the best moment."
+          : "Single shot helps you slow down and check each frame.",
+        meteringMode: "Metering tells the camera how to judge brightness across the frame.",
+        fileFormat: "RAW files give more room to fix color and exposure later.",
+        difficulty: "Difficulty increases with fast movement, low light, indoor scenes, and mixed lighting.",
+        watchOut: "These are the first problems a beginner should check before changing every setting."
+      };
+      return explanations[key] || "";
+    }
+
+    function commonMistakesFor(scene) {
+      const warnings = [];
+      if (scene.movement === "fast") warnings.push(["Shutter too slow", "Fast subjects blur easily. If photos look soft, increase shutter speed before changing aperture."]);
+      if (scene.location === "indoor" || scene.lighting === "low light") warnings.push(["ISO too low", "Indoor and low-light scenes often need higher ISO. A noisy sharp photo is usually better than a clean blurry one."]);
+      if (scene.lighting === "mixed light" || scene.lighting === "indoor LED") warnings.push(["Color shifts", "LED and mixed lighting can make skin tones look strange. Auto WB or RAW gives you more flexibility."]);
+      if (scene.activity === "portrait") warnings.push(["Wrong focus point", "For portraits, focus on the nearest eye instead of the background or clothing."]);
+      if (scene.activity === "product") warnings.push(["No tripod", "Product photos need consistency. A tripod, timer, and smaller aperture make the result sharper."]);
+      if (scene.activity === "landscape") warnings.push(["Weak foreground", "Landscape photos can look flat without a clear foreground, middle, and background."]);
+      if (scene.activity === "wildlife") warnings.push(["Subject too centered", "Wildlife often looks stronger with space in front of the animal's direction of movement."]);
+      if (scene.activity === "food") warnings.push(["Mixed lighting", "Food can look unnatural under mixed lights. Try window light or one consistent light source."]);
+      if (scene.activity === "night city") warnings.push(["Handheld long exposure", "Night city shots often need a tripod. Handholding a slow shutter will blur signs and buildings."]);
+      if (scene.activity === "dance") warnings.push(["Missing peak action", "For dance, shoot short bursts at jumps, turns, and expressive gestures."]);
+      if (scene.activity === "concert") warnings.push(["Blown highlights", "Stage lights can overexpose faces and bright spots. Check highlights after your first test photo."]);
+      if (!warnings.length) warnings.push(["Skipping the test shot", "Take one photo, zoom in, check sharpness, then adjust only one setting at a time."]);
+      return warnings.slice(0, 4);
+    }
+
+    function weatherWarningsFor(weather) {
+      if (!weather) return [];
+      const warnings = [];
+      if (weather.precipitation > 0) warnings.push(["Rain or wet ground", "Protect the camera and watch for shiny reflections that can fool exposure."]);
+      if (weather.cloudCover >= 70) warnings.push(["Heavy cloud cover", "Cloudy light is soft but flatter. Try adding contrast in composition or editing."]);
+      if (weather.cloudCover <= 20) warnings.push(["Strong sunlight", "Bright sun can create harsh shadows. Watch skin highlights and use lower ISO."]);
+      if (weather.humidity >= 80) warnings.push(["High humidity", "Lens fog can reduce contrast. Let gear adjust before important shots."]);
+      if (weather.windSpeed >= 24) warnings.push(["Windy scene", "Wind can move hair, clothing, small products, and lightweight tripods."]);
+      return warnings.slice(0, 4);
+    }
+
+    function buildRecommendation(scene) {
+      const difficulty = difficultyFor(scene);
+      return {
+        iso: isoFor(scene),
+        shutter: shutterFor(scene),
+        aperture: apertureFor(scene),
+        whiteBalance: whiteBalanceFor(scene),
+        focusMode: focusFor(scene),
+        driveMode: driveFor(scene),
+        meteringMode: meteringFor(scene),
+        fileFormat: scene.lighting === "mixed light" || scene.lighting === "low light" || scene.activity === "concert" || scene.activity === "night city" ? "RAW + JPEG" : "RAW preferred, JPEG fine",
+        difficulty: difficulty.label,
+        difficultyMeta: difficulty,
+        watchOut: watchOutFor(scene),
+        mistakes: commonMistakesFor(scene),
+        weatherWarnings: weatherWarningsFor(scene.weather)
+      };
+    }
+
+    function renderWeatherMetrics(weather) {
+      const metrics = [
+        ["Temperature", `${Math.round(weather.temperature)}&deg;C`, "thermometer"],
+        ["Cloud Cover", `${Math.round(weather.cloudCover)}%`, "cloud"],
+        ["Humidity", `${Math.round(weather.humidity)}%`, "droplets"],
+        ["Precipitation", `${weather.precipitation.toFixed(1)} mm`, "cloud-rain"],
+        ["Wind Speed", `${Math.round(weather.windSpeed)} km/h`, "wind"]
+      ];
+
+      const container = $("#weatherMetrics");
+      container.innerHTML = metrics.map(([label, value, icon]) => `
+        <div class="weather-card rounded-lg p-3">
+          <div class="flex items-center gap-2 text-xs text-slate-400"><i data-lucide="${icon}" class="icon"></i>${label}</div>
+          <div class="mt-1 text-lg font-semibold text-white">${value}</div>
+        </div>
+      `).join("");
+      container.classList.remove("hidden");
+      container.classList.add("grid");
+    }
+
+    function renderWarningGrid(containerSelector, warnings, emptyMessage, icon = "triangle-alert") {
+      const container = $(containerSelector);
+      const content = warnings.length ? warnings : [["Looks steady", emptyMessage]];
+      container.innerHTML = content.map(([title, body]) => `
+        <article class="result-card rounded-lg p-4">
+          <div class="mb-2 flex items-center gap-2 text-sm font-semibold text-white">
+            <i data-lucide="${icon}" class="icon text-amber-200"></i>
+            ${title}
+          </div>
+          <p class="text-sm leading-6 text-slate-400">${body}</p>
+        </article>
+      `).join("");
+      container.classList.remove("hidden");
+      container.classList.add("grid");
+    }
+
+    function renderResults(scene, recommendation) {
+      state.lastScene = scene;
+      state.lastRecommendation = recommendation;
+      $("#sceneSummary").textContent = sceneSentence(scene);
+      $("#difficultyBadge").textContent = recommendation.difficulty;
+      $("#difficultyBadge").className = `ml-2 font-semibold ${recommendation.difficultyMeta.tone}`;
+
+      $("#resultsGrid").innerHTML = cardDefinitions.map(([key, label, icon]) => {
+        const isWide = key === "watchOut";
+        const value = recommendation[key];
+        return `
+          <article class="result-card rounded-lg p-4 ${isWide ? "sm:col-span-2 lg:col-span-3" : ""}">
+            <div class="flex items-center gap-2 text-xs font-semibold uppercase text-slate-500">
+              <i data-lucide="${icon}" class="icon"></i>
+              ${label}
+            </div>
+            <div class="mt-2 text-lg font-semibold leading-snug text-white">${value}</div>
+            <p class="explain-text mt-2 text-sm leading-6">${explanationFor(key, scene)}</p>
+            ${key === "difficulty" ? `<div class="meter-bar mt-3"><span style="width:${recommendation.difficultyMeta.width}%"></span></div>` : ""}
+          </article>
+        `;
+      }).join("");
+
+      renderWarningGrid("#mistakeWarnings", recommendation.mistakes, "This scene has no major warning signs, but still take a test shot first.");
+      if (scene.weather) {
+        renderWarningGrid("#weatherWarnings", recommendation.weatherWarnings, "No major weather issues detected from the current data.", "cloud-sun");
+      } else {
+        $("#weatherWarnings").classList.add("hidden");
+        $("#weatherWarnings").classList.remove("grid");
+      }
+
+      refreshIcons();
+      gsap.fromTo(".result-card", { opacity: 0, y: 12, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, stagger: 0.035, duration: 0.28, ease: "power2.out" });
+    }
+
+    function generateManualRecommendation() {
+      const scene = manualInput();
+      const recommendation = buildRecommendation(scene);
+      $("#weatherMetrics").classList.add("hidden");
+      $("#weatherMetrics").classList.remove("grid");
+      renderResults(scene, recommendation);
+      updateLivePreview();
+    }
+
+    function generateWeatherRecommendation() {
+      const scene = weatherInput();
+      const recommendation = buildRecommendation(scene);
+      if (scene.weather) renderWeatherMetrics(scene.weather);
+      renderResults(scene, recommendation);
+      updateLivePreview();
+    }
+
+    function showWeatherStatus(message, kind = "neutral") {
+      const status = $("#weatherStatus");
+      const color = kind === "error" ? "border-red-300/35 text-red-100" : kind === "success" ? "border-green-300/35 text-green-100" : "border-white/10 text-slate-300";
+      status.className = `rounded-lg border bg-black/20 p-3 text-sm leading-6 ${color}`;
+      status.innerHTML = message;
+    }
+
+    function resetWeatherSteps() {
+      $$(".status-step").forEach((step) => step.dataset.state = "idle");
+    }
+
+    function setWeatherStep(stepName, stateName) {
+      const step = document.querySelector(`[data-step="${stepName}"]`);
+      if (step) step.dataset.state = stateName;
+    }
+
+    function recommendationText() {
+      if (!state.lastScene || !state.lastRecommendation) return "";
+      const scene = state.lastScene;
+      const rec = state.lastRecommendation;
+      return [
+        "Photo Setting Assistant Recommendation",
+        sceneSentence(scene),
+        `ISO: ${rec.iso}`,
+        `Shutter Speed: ${rec.shutter}`,
+        `Aperture: ${rec.aperture}`,
+        `White Balance: ${rec.whiteBalance}`,
+        `Focus Mode: ${rec.focusMode}`,
+        `Drive Mode: ${rec.driveMode}`,
+        `Metering Mode: ${rec.meteringMode}`,
+        `File Format: ${rec.fileFormat}`,
+        `Exposure Difficulty: ${rec.difficulty}`,
+        `Things to Watch Out For: ${rec.watchOut}`
+      ].join("\n");
+    }
+
+    async function copySaveRecommendation() {
+      const text = recommendationText();
+      if (!text) {
+        showToast("Generate settings first, then copy/save them.");
+        return;
+      }
+      localStorage.setItem("photoAssistantLastRecommendation", text);
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("Recommendation copied and saved in this browser.");
+      } catch (error) {
+        showToast("Recommendation saved in this browser. Clipboard permission was blocked.");
+      }
+    }
+
+    function showToast(message) {
+      const toast = $("#toast");
+      toast.textContent = message;
+      gsap.killTweensOf(toast);
+      gsap.to(toast, { opacity: 1, xPercent: -50, y: 0, duration: 0.18, ease: "power2.out" });
+      gsap.to(toast, { opacity: 0, xPercent: -50, y: 18, delay: 2.3, duration: 0.25, ease: "power2.in" });
+    }
+
+    function applyTheme(theme) {
+      state.theme = theme;
+      document.documentElement.dataset.theme = theme;
+      localStorage.setItem("photoAssistantTheme", theme);
+      const button = $("#themeToggle");
+      const isLight = theme === "light";
+      button.setAttribute("aria-pressed", String(isLight));
+      button.innerHTML = `<i data-lucide="${isLight ? "moon" : "sun"}" class="icon"></i>${isLight ? "Dark Mode" : "Light Mode"}`;
+      refreshIcons();
+    }
+
+    function toggleTheme() {
+      applyTheme(state.theme === "light" ? "dark" : "light");
+    }
+
+    function refreshIcons() {
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function addChatMessage(role, message) {
+      const chatWindow = $("#chatWindow");
+      const bubble = document.createElement("div");
+      bubble.className = `chat-bubble ${role} rounded-lg p-3 text-sm leading-6 text-slate-200`;
+      bubble.textContent = message;
+      chatWindow.appendChild(bubble);
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+      gsap.fromTo(bubble, { opacity: 0, y: 8, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: "power2.out" });
+    }
+
+    function photographyChatResponse(question) {
+      const text = question.toLowerCase();
+      const scene = state.lastScene || currentScene();
+      const recommendation = state.lastRecommendation || buildRecommendation(scene);
+      const sceneContext = `For your current ${scene.activity} setup, I would start around ${recommendation.iso}, ${recommendation.shutter}, and ${recommendation.aperture}.`;
+
+      if (text.includes("blur") || text.includes("blurry") || text.includes("motion")) {
+        return `${sceneContext} If your photo is blurry, first check shutter speed. Fast movement usually needs 1/500s or faster, and sports often need 1/1000s or faster. Also use AF-C for moving subjects.`;
+      }
+
+      if (text.includes("iso") || text.includes("noise") || text.includes("grain")) {
+        return `${sceneContext} ISO controls brightness sensitivity. Use lower ISO in bright light for cleaner images, but raise ISO indoors or in low light so the shutter speed does not become too slow.`;
+      }
+
+      if (text.includes("aperture") || text.includes("background") || text.includes("bokeh") || text.includes("blur the background")) {
+        return `${sceneContext} To blur the background, use a wider aperture like f/1.8 to f/2.8, move the subject away from the background, and get closer to the subject. For product or landscape, use f/8-f/11 when you need more sharp detail.`;
+      }
+
+      if (text.includes("shutter") || text.includes("speed") || text.includes("freeze")) {
+        return `${sceneContext} Shutter speed controls motion. Use faster speeds to freeze action, slower speeds for still scenes or tripod shots. If the image is too dark after increasing shutter speed, raise ISO or open the aperture.`;
+      }
+
+      if (text.includes("white balance") || text.includes("wb") || text.includes("color") || text.includes("yellow") || text.includes("blue")) {
+        return `${sceneContext} White balance controls color temperature. Cloudy scenes often look good around 6000K. Indoor LED or mixed light is safer with Auto WB or 4000K-5000K, especially if you shoot RAW.`;
+      }
+
+      if (text.includes("focus") || text.includes("af") || text.includes("autofocus")) {
+        return `${sceneContext} For moving subjects, use AF-C or Continuous Autofocus. For portraits, use Eye AF if your camera has it. For product, food, and tripod work, AF-S or manual focus is more controlled.`;
+      }
+
+      if (text.includes("sports") || text.includes("volleyball") || text.includes("football") || text.includes("basketball")) {
+        return `${sceneContext} For sports, prioritize shutter speed and focus tracking. Try 1/1000s, AF-C, Continuous High drive mode, and keep the subject inside the frame with space to move.`;
+      }
+
+      if (text.includes("portrait") || text.includes("face") || text.includes("skin")) {
+        return `${sceneContext} For portraits, focus on the nearest eye, use f/1.8-f/2.8 for soft background, and watch skin highlights. Soft window light or cloudy outdoor light is very beginner-friendly.`;
+      }
+
+      if (text.includes("night") || text.includes("concert") || text.includes("low light")) {
+        return `${sceneContext} In low light, use a wider aperture, higher ISO, and shoot RAW if possible. For night city photos, use a tripod and slower shutter. For concerts, protect highlights from stage lights.`;
+      }
+
+      if (text.includes("weather") || text.includes("cloud") || text.includes("rain") || text.includes("sun")) {
+        return `${sceneContext} Weather affects light quality. Bright sun gives strong shadows, cloudy weather gives softer light, rain adds reflections, and wind can move hair, clothing, or lightweight tripods.`;
+      }
+
+      return `${sceneContext} A good beginner workflow is: take one test photo, zoom in to check sharpness, look at brightness, then change only one setting at a time. Ask me about ISO, shutter speed, aperture, focus, white balance, sports, portrait, or low light.`;
+    }
+
+    function handleChatSubmit(question) {
+      const cleanQuestion = question.trim();
+      if (!cleanQuestion) return;
+      addChatMessage("user", cleanQuestion);
+      $("#chatInput").value = "";
+      const response = photographyChatResponse(cleanQuestion);
+      window.setTimeout(() => addChatMessage("assistant", response), 180);
+    }
+
+    function scrollToAssistant() {
+      $("#assistantApp").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function startWeatherIntro() {
+      setMode("weather");
+      scrollToAssistant();
+    }
+
+    async function useCurrentWeather() {
+      if (!navigator.geolocation) {
+        showWeatherStatus(`This browser does not support location access. <button class="ml-1 font-semibold text-cyan-200 underline" type="button" data-switch-manual>Switch to Manual Mode</button>.`, "error");
+        return;
+      }
+
+      resetWeatherSteps();
+      setWeatherStep("permission", "active");
+      showWeatherStatus("Step 1 of 3: requesting location permission from your browser.");
+      $("#weatherFetch").disabled = true;
+      $("#weatherFetch").textContent = "Checking Weather...";
+
+      try {
+        const position = await getPosition();
+        setWeatherStep("permission", "done");
+        setWeatherStep("weather", "active");
+        showWeatherStatus("Step 2 of 3: location received. Fetching current weather from Open-Meteo.");
+        const latitude = position.coords.latitude.toFixed(4);
+        const longitude = position.coords.longitude.toFixed(4);
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,precipitation,cloud_cover,wind_speed_10m&temperature_unit=celsius&wind_speed_unit=kmh&precipitation_unit=mm&timezone=auto`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Weather service error");
+        const data = await response.json();
+        const current = data.current || {};
+        const lighting = estimateLightingFromWeather(current);
+
+        state.weather = {
+          latitude,
+          longitude,
+          lighting,
+          temperature: Number(current.temperature_2m ?? 0),
+          cloudCover: Number(current.cloud_cover ?? 0),
+          humidity: Number(current.relative_humidity_2m ?? 0),
+          precipitation: Number(current.precipitation ?? 0),
+          windSpeed: Number(current.wind_speed_10m ?? 0)
+        };
+
+        setWeatherStep("weather", "done");
+        setWeatherStep("recommend", "done");
+        showWeatherStatus(`Step 3 of 3: weather loaded. Outdoor lighting is estimated as <strong>${lighting}</strong> from cloud cover and precipitation.`, "success");
+        $("#weatherGenerate").classList.remove("hidden");
+        generateWeatherRecommendation();
+      } catch (error) {
+        const denied = error && error.code === 1;
+        const message = denied
+          ? `Location permission was denied. No problem: <button class="font-semibold text-cyan-200 underline" type="button" data-switch-manual>switch to Manual Mode</button> and choose the lighting yourself.`
+          : `I could not load live weather right now. You can <button class="font-semibold text-cyan-200 underline" type="button" data-switch-manual>switch to Manual Mode</button> and still get recommendations.`;
+        showWeatherStatus(message, "error");
+        resetWeatherSteps();
+      } finally {
+        $("#weatherFetch").disabled = false;
+        $("#weatherFetch").textContent = "Use Current Weather";
+      }
+    }
+
+    function getPosition() {
+      return new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          timeout: 12000,
+          maximumAge: 10 * 60 * 1000
+        });
+      });
+    }
+
+    function capitalize(value) {
+      return value.charAt(0).toUpperCase() + value.slice(1);
+    }
+
+    document.addEventListener("click", (event) => {
+      if (event.target.matches("[data-switch-manual]")) {
+        setMode("manual");
+      }
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+      setupChoiceGroups();
+      $("#manualModeButton").addEventListener("click", () => setMode("manual"));
+      $("#weatherModeButton").addEventListener("click", () => setMode("weather"));
+      $("#manualGenerate").addEventListener("click", generateManualRecommendation);
+      $("#manualReset").addEventListener("click", () => resetMode("manual"));
+      $("#weatherFetch").addEventListener("click", useCurrentWeather);
+      $("#weatherReset").addEventListener("click", () => resetMode("weather"));
+      $("#weatherGenerate").addEventListener("click", generateWeatherRecommendation);
+      $("#copySaveButton").addEventListener("click", copySaveRecommendation);
+      $("#themeToggle").addEventListener("click", toggleTheme);
+      $("#startAssistantButton").addEventListener("click", scrollToAssistant);
+      $("#introWeatherButton").addEventListener("click", startWeatherIntro);
+      $("#chatForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        handleChatSubmit($("#chatInput").value);
+      });
+      $$("[data-chat-prompt]").forEach((button) => {
+        button.addEventListener("click", () => handleChatSubmit(button.dataset.chatPrompt));
+      });
+
+      applyTheme(state.theme);
+      resetWeatherSteps();
+      gsap.fromTo("#introPage .camera-shell, #introPage .intro-visual", { opacity: 0, y: 16, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, stagger: 0.08, duration: 0.38, ease: "power2.out" });
+      gsap.fromTo("#assistantApp .camera-shell, #assistantApp .panel, #assistantApp .panel-strong", { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, duration: 0.36, ease: "power2.out" });
+      generateManualRecommendation();
+      updateLivePreview();
+      refreshIcons();
+    });
+  </script>
+</body>
+</html>
